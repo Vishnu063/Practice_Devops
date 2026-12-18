@@ -2,6 +2,10 @@
 
 Practise one incident at a time on a disposable Linux host. The [catalog](CATALOG.md) follows the original 100 interview scenarios. A separate Git, CI and DevSecOps exercise is included. The original 30 CI/CD questions are now incidents 101–130, in the same order.
 
+## Installation and prerequisites
+
+Follow [INSTALL.md](INSTALL.md) for Ubuntu EC2 setup, installation commands, version checks and optional tools. Install only the tools needed for your selected track.
+
 ## Supplementary interview practice · 131–150
 
 Keep 001–130 as the original seven-day track. Use these 20 drills for focused retests. Work in a disposable Linux checkout as a regular user with Bash, Git and Python 3.10+. Save your evidence outside .practice before reset or cleanup.
