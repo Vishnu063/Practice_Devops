@@ -1,0 +1,15 @@
+.practice/
+.console.lock
+.linux/
+.cloud-lab/
+.compose-lab/
+.kind-lab/
+.tf-lab/
+.sql-lab/
+.replay/
+.delivery/
+__pycache__/
+*.pyc
+*.tfstate*
+.terraform/
+.env
