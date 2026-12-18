@@ -5,7 +5,7 @@ src=Path(__file__).resolve().parents[1]
 for f in [src/'lab',*list((src/'native').iterdir()),*src.glob('labs/*/scenario.py'),*src.glob('tools/*.py')]:
  if f.is_file():compile(f.read_text(),str(f),'exec')
 for f in (src/'tools').glob('*.sh'):subprocess.run(['bash','-n',f],check=True)
-for i in range(1,131):
+for i in range(1,151):
  p=src/'labs'/('%03d'%i)
  for name in ('setup.sh','inject.sh','reset.sh','cleanup.sh','verify.sh','ticket.md','hint.md','solution.md','rca.md'):
     assert (p/name).stat().st_size

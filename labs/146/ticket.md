@@ -1,0 +1,13 @@
+# INC-146 · Wrong deployment identity
+
+The expected account is 111122223333. The sample caller is arn:aws:sts::444455556666:assumed-role/Release/job. Enter the observed account number. Explain why a deployment should stop. Write only the requested answer to `.practice/answer`.
+
+**AWS CLI field exercise**
+
+In your authorized AWS sandbox with the correct profile and region, use this read-only query. For 147 set DB_SG to the database security group ID. For 148 set TARGET_GROUP_ARN to the target group ARN. Compare the real output with the sample locally. Keep account details private. The automatic check grades only the sample. Record live completion separately.
+
+```bash
+aws sts get-caller-identity --query "[Account,Arn]"
+```
+
+Use `./lab inspect` and `./lab verify` from the project root. Explain what the evidence rules out before your next step.

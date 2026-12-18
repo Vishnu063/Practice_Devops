@@ -129,3 +129,23 @@ Incident,Ticket,Console cycle,Extended driver,Extended status
 128,labs/128/ticket.md,local pass,pipeline,SQLite migration on a trial copy
 129,labs/129/ticket.md,local pass,pipeline,Isolated snapshot and HTTP replay
 130,labs/130/ticket.md,local pass,pipeline,Time series and notification replay
+131,labs/131/ticket.md,see tools/extra-test.py,supplementary,offline checks only
+132,labs/132/ticket.md,see tools/extra-test.py,supplementary,offline checks only
+133,labs/133/ticket.md,see tools/extra-test.py,supplementary,offline checks only
+134,labs/134/ticket.md,see tools/extra-test.py,supplementary,offline checks only
+135,labs/135/ticket.md,see tools/extra-test.py,supplementary,offline checks only
+136,labs/136/ticket.md,see tools/extra-test.py,supplementary,offline checks only
+137,labs/137/ticket.md,see tools/extra-test.py,supplementary,offline checks only
+138,labs/138/ticket.md,see tools/extra-test.py,supplementary,offline checks only
+139,labs/139/ticket.md,see tools/extra-test.py,supplementary,offline checks only
+140,labs/140/ticket.md,see tools/extra-test.py,supplementary,offline checks only
+141,labs/141/ticket.md,see tools/extra-test.py,supplementary,offline checks only
+142,labs/142/ticket.md,see tools/extra-test.py,supplementary,offline checks only
+143,labs/143/ticket.md,see tools/extra-test.py,supplementary,offline checks only
+144,labs/144/ticket.md,see tools/extra-test.py,supplementary,offline checks only
+145,labs/145/ticket.md,see tools/extra-test.py,supplementary,offline checks only
+146,labs/146/ticket.md,see tools/extra-test.py,supplementary,offline checks only
+147,labs/147/ticket.md,see tools/extra-test.py,supplementary,offline checks only
+148,labs/148/ticket.md,see tools/extra-test.py,supplementary,offline checks only
+149,labs/149/ticket.md,see tools/extra-test.py,supplementary,offline checks only
+150,labs/150/ticket.md,see tools/extra-test.py,supplementary,offline checks only

@@ -1,6 +1,32 @@
-# Practice DevOps · 130 incident drills
+# Practice DevOps · 150 incident drills
 
 Practise one incident at a time on a disposable Linux host. The [catalog](CATALOG.md) follows the original 100 interview scenarios. A separate Git, CI and DevSecOps exercise is included. The original 30 CI/CD questions are now incidents 101–130, in the same order.
+
+## Supplementary interview practice · 131–150
+
+Keep 001–130 as the original seven-day track. Use these 20 drills for focused retests. Work in a disposable Linux checkout as a regular user with Bash, Git and Python 3.10+. Save your evidence outside .practice before reset or cleanup.
+
+```bash
+./lab start 131
+./lab inspect
+./lab verify
+```
+
+The initial verification should fail. Edit the indicated file in .practice, then repeat `./lab verify`. Use `./lab reset` to repeat the same failure or `./lab cleanup` to discard the workspace before the next ticket. See [all tickets](CATALOG.md) and use hint.md only after your first attempt.
+
+| IDs | What you practise |
+|---|---|
+| 131–134 | Execute Bash jobs under cron-like conditions without modifying system crontabs |
+| 135–137 | Interpret real loopback TCP probes with modeled port and address configuration |
+| 138–140 | Resolve a Git conflict, revert a bad commit and recover a lost fix |
+| 141–142 | Investigate S3 and KMS using supplied evidence |
+| 143–145 | Calculate an SLI, remaining error budget and SLA versus SLO outcomes |
+| 146–148 | Compare sample evidence with read-only AWS CLI queries in an authorized sandbox |
+| 149–150 | Write an incident update and blameless RCA |
+
+For 141–148 the checker grades the sample answer only. Track live AWS CLI completion separately. For 149–150 it checks structure only. Review claims, timing and ownership manually. Use dummy evidence and keep credentials out of reports.
+
+Before each command, predict the result. Afterward explain what it rules out and choose the next test. Record whether you used hints. Give a 60–90 second explanation of impact, proof, repair and prevention. Then try a second failure without hints, pairing 131 with 132, 135 with 136, or 138 with 140.
 
 ## Start the CI/CD track
 
@@ -21,7 +47,7 @@ Use Ubuntu 22.04 or 24.04 with Python 3.10+, Git, Bash and procps. Install only 
 ```bash
 sudo apt-get update
 sudo apt-get install -y python3 git procps unzip
-unzip Practice_Devops_130.zip
+git clone https://github.com/Vishnu063/Practice_Devops.git
 cd Practice_Devops
 native/linux start 1
 ```
@@ -98,7 +124,7 @@ Submit one [incident report](REPORT.md) at a time in chat. Remove secrets, token
 git init -b main
 git add .
 git status --short
-git commit -m "Add 130 incident drills and local regression suite"
+git commit -m "Add 150 incident drills and local regression suite"
 git remote add origin https://github.com/YOUR-ACCOUNT/Practice_Devops.git
 git push -u origin main
 ```

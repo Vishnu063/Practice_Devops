@@ -9,3 +9,4 @@ bash tools/sql-test.sh
 bash tools/delivery-test.sh
 bash tools/linux-test.sh
 python3 tools/pipeline-test.py
+python3 tools/extra-test.py

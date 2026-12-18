@@ -25,3 +25,7 @@ For untested native integrations, check the dedicated Docker context, dependenci
 Verifiers test specific outcomes. They do not assess every security condition or operational judgment. A user can defeat them by modifying tests. These are practice tools, not an adversarial grading system.
 
 For a single CI/CD incident demonstration, tools/reproduce.py validates the incident number, runs a baseline, reproduces the expected failure twice and removes its own temporary fixture. Its exit status indicates reproducibility. Hosted Jenkins and GitHub Actions behavior is unverified. The manual demonstration and the regression suite have different purposes. See CICD.md.
+
+## Supplementary incidents 131–150
+
+Run `python3 tools/extra-test.py` for disposable baseline, fault, reset, repair and cleanup checks. This suite does not call AWS or grade narrative accuracy.

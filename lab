@@ -42,7 +42,7 @@ def main(cmd,args):
     marker=root/'INC'
     current=marker.read_text().strip() if marker.exists() else ''
     n=str(int(args[0])).zfill(3) if args and cmd!='set' else current
-    if not n.isdigit() or not 1<=int(n)<=130:fail('Choose an incident with ./lab start 1')
+    if not n.isdigit() or not 1<=int(n)<=150:fail('Choose an incident with ./lab start 1')
     if current and current!=n:fail('Another incident is active. Use ./lab cleanup first.')
     p=Path('labs')/n
     if cmd=='ticket':return print((p/'ticket.md').read_text())
@@ -53,6 +53,8 @@ def main(cmd,args):
         if not current:fail('No active incident')
         shutil.rmtree(root)
         cmd='start'
+    if int(n)>=131:
+        return runpy.run_path("tools/extra.py")["main"](cmd,int(n))
     if int(n)>=101:
         return runpy.run_path('tools/pipeline.py')['main'](cmd,n)
     sc=runpy.run_path(str(p/'scenario.py'))
