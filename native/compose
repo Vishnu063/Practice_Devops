@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+import subprocess,os,sys,secrets,shutil,json,re,time,urllib.request
+from pathlib import Path
+root=Path(__file__).resolve().parents[1];d=root/'.compose-lab'
+def check(ok,msg):
+ if not ok:raise SystemExit('FAIL '+msg)
+def dc(*a,capture=False):
+ return subprocess.run(['docker','compose','-p',project,'-f',str(d/'stack.json'),*a],check=True,text=True,capture_output=capture).stdout
+def put(name,text):(d/name).write_text(text)
+def render(n,bad):
+ web={'image':'busybox:1.36.1','command':['httpd','-f','-p','8080','-h','/www'],'volumes':['./site:/www:ro'],'ports':['127.0.0.1::8080']}
+ stack={'services':{'web':web}}
+ (d/'site').mkdir(exist_ok=True);put('site/index.html','catalog')
+ if n==37 and bad:web['command']=['sh','-c','echo invalid startup command >&2; exit 2']
+ if n==38 and bad:web['ports']=['127.0.0.1::80']
+ if n==39 and bad:web['volumes']=['./site:/tmp/config:ro']
+ if n==40:
+    put('Dockerfile','FROM busybox:1.36.1 AS build\nRUN dd if=/dev/zero of=/tools bs=1M count=24\nFROM busybox:1.36.1\n'+('COPY --from=build /tools /tools\n' if bad else '')+'COPY site /www\n')
+    del web['image'];del web['volumes'];web['build']='.'
+ if n==41:
+    web['mem_limit']='12m' if bad else '96m'
+    web['command']=['sh','-ec','dd if=/dev/zero of=/dev/shm/load bs=1M count=32; exec httpd -f -p 8080 -h /www']
+ if n==42:
+    stack['networks']={'shop':{},'other':{}}
+    web['networks']=['shop']
+    stack['services']['client']={'image':web['image'],'command':['sleep','7200'],'networks':['other' if bad else 'shop']}
+ if n==43:
+    stack['volumes']={'orders':{}}
+    web['volumes'].append('orders:'+('/wrong' if bad else '/data'))
+    web['command']=['sh','-ec','mkdir -p /data; exec httpd -f -p 8080 -h /www']
+ if n==44:
+    (d/'cache').mkdir(exist_ok=True)
+    (d/'cache'/'build').write_bytes(b'a'*(8388608 if bad else 1024))
+    web['volumes'].append('./cache:/cache')
+ if n in [76,77]:
+    put('prometheus.yml','global:\n  scrape_interval: 2s\nscrape_configs:\n  - job_name: orders\n    static_configs:\n      - targets: ["localhost:'+('9091' if n==76 and bad else '9090')+'"]\n')
+    services=stack['services']
+    services['prom']={'image':'prom/prometheus:v2.55.1','volumes':['./prometheus.yml:/etc/prometheus/prometheus.yml:ro'],'ports':['127.0.0.1::9090']}
+    if n==77:
+        put('source.yml','apiVersion: 1\ndatasources:\n  - name: metrics\n    uid: metrics\n    type: prometheus\n    access: proxy\n    url: http://prom:9090\n    isDefault: true\n')
+        put('provider.yml','apiVersion: 1\nproviders:\n  - name: shop\n    type: file\n    options:\n      path: /dash\n')
+        put('orders.json',json.dumps({'title':'Orders','uid':'shop','schemaVersion':39,'panels':[{'id':1,'title':'Availability','type':'timeseries','gridPos':{'x':0,'y':0,'w':20,'h':10},'datasource':{'type':'prometheus','uid':'metrics'},'targets':[{'refId':'A','expr':'up{job="'+('order' if bad else 'orders')+'"}'}]}]}))
+        services['grafana']={'image':'grafana/grafana:11.5.2','environment':{'GF_AUTH_ANONYMOUS_ENABLED':'true','GF_AUTH_ANONYMOUS_ORG_ROLE':'Viewer','GF_SECURITY_ADMIN_PASSWORD':secrets.token_hex(16)},'volumes':['./source.yml:/etc/grafana/provisioning/datasources/source.yml:ro','./provider.yml:/etc/grafana/provisioning/dashboards/provider.yml:ro','./orders.json:/dash/orders.json:ro'],'ports':['127.0.0.1::3000']}
+ put('stack.json',json.dumps(stack,indent=2))
+def url(s,p):
+ address=dc('port',s,str(p),capture=True).strip()
+ check(address.startswith('127.0.0.1:'),'binding')
+ return 'http://'+address
+def verify():
+ if n==42:dc('exec','-T','client','wget','-T','3','-qO-','http://web:8080/')
+ if n==43:
+    dc('exec','-T','web','sh','-c','echo 42 >/data/order')
+    dc('up','-d','--force-recreate','web')
+    dc('exec','-T','web','grep','-qx','42','/data/order')
+ if n==40:
+    img=dc('images','-q','web',capture=True).strip()
+    check(int(subprocess.check_output(['docker','image','inspect',img,'-f','{{.Size}}']))<16000000,'image size')
+ if n==44:check(sum(x.stat().st_size for x in (d/'cache').rglob('*') if x.is_file())<1048576,'cache budget')
+ if n in [76,77]:
+    import urllib.parse
+    query='up{job="orders"}'
+    if n==77:
+        dash=json.load(urllib.request.urlopen(url('grafana',3000)+'/api/dashboards/uid/shop',timeout=4))
+        query=dash['dashboard']['panels'][0]['targets'][0]['expr']
+    result=json.load(urllib.request.urlopen(url('prom',9090)+'/api/v1/query?'+urllib.parse.urlencode({'query':query}),timeout=4))['data']['result']
+    check(any(x['metric'].get('job')=='orders' and x['value'][1]=='1' for x in result),'series')
+ check(urllib.request.urlopen(url('web',8080),timeout=4).read()==b'catalog','HTTP')
+ print('PASS')
+def apply():
+ dc('up','-d','--build','--force-recreate');time.sleep(18 if n in [76,77] else 2)
+def main():
+ global project,n
+ cmd=sys.argv[1]
+ check(not d.is_symlink(),'workspace')
+ if cmd in ['start','setup']:
+    n=int(sys.argv[2]);check(n in [*range(37,45),76,77],'number')
+    subprocess.run(['docker','compose','version'],check=True)
+    d.mkdir(mode=0o700);project='drill'+secrets.token_hex(6);put('id',f'{project} {n}')
+    render(n,False);apply();verify()
+    if cmd=='setup':return
+    cmd='inject'
+ else:
+    project,num=(d/'id').read_text().split();n=int(num);check(re.fullmatch('drill[0-9a-f]{12}',project),'project')
+ if cmd=='inject':
+    render(n,True);apply();print((root/'labs'/('%03d'%n)/'ticket.md').read_text())
+ elif cmd=='apply':apply()
+ elif cmd=='verify':verify()
+ elif cmd=='dc':dc(*sys.argv[2:])
+ elif cmd in ['reset','cleanup']:
+    dc('down','-v','--remove-orphans',*(['--rmi','local'] if n==40 else []));shutil.rmtree(d)
+    if cmd=='reset':os.execv(__file__,[__file__,'start',str(n)])
+ else:raise SystemExit('Unknown action')
+if __name__=='__main__':main()

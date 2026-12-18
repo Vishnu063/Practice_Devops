@@ -1,0 +1,1 @@
+Inspect namespaced dependencies.

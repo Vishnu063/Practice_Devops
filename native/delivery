@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""Local Git incident with executable policy gate; no remotes."""
+import os,sys,subprocess,shutil
+from pathlib import Path
+root=Path(__file__).resolve().parents[1];d=root/'.delivery'
+def git(*args):
+ return subprocess.check_output(['git',*args],text=True,cwd=d,env=dict(PATH=os.environ['PATH'],HOME=str(d),GIT_CONFIG_GLOBAL='/dev/null',GIT_CONFIG_NOSYSTEM='1'))
+def commit(message):
+ git('add','-A');git('-c','user.name=Lab CI','-c','user.email=ci@example.invalid','commit','-qm',message)
+def policy():
+ issues=[]
+ for p in git('ls-files').splitlines():
+    content=(d/p).read_text()
+    if 'TRAINING_TOKEN=' in content:issues.append(p+': embedded fixture credential')
+    if p=='Dockerfile':
+        if 'USER 10001' not in content:issues.append(p+': missing runtime user')
+        if ':latest' in content:issues.append(p+': floating base tag')
+ if git('status','--porcelain'):issues.append('worktree differs from release commit')
+ if not (d/'Dockerfile').is_file() or not (d/'app.py').is_file():issues.append('missing artifact')
+ if (d/'app.py').read_text().splitlines()[0]!='print("catalog ready")':issues.append('startup smoke contract failed')
+ print('\n'.join(issues) or 'PASS')
+ return not issues
+cmd=sys.argv[1]
+if d.is_symlink():sys.exit('Unsafe path')
+if cmd in ['start','setup']:
+ d.mkdir(mode=0o700);git('init','-q','-b','main')
+ (d/'Dockerfile').write_text('FROM python:3.12-slim\nCOPY app.py /app.py\nUSER 10001\nCMD ["python","/app.py"]\n')
+ (d/'app.py').write_text('print("catalog ready")\n');commit('Release catalog')
+ if not policy():sys.exit('Baseline failed')
+ if cmd=='setup':sys.exit()
+ cmd='inject'
+if not (d/'.git').is_dir():sys.exit('Run native/delivery start')
+if cmd=='inject':
+ (d/'Dockerfile').write_text('FROM python:latest\nCOPY app.py /app.py\nCMD ["python","/app.py"]\n')
+ (d/'config.env').write_text('TRAINING_TOKEN=fake-example-only\n')
+ commit('Refresh base image and environment')
+ (d/'app.py').write_text('print("catalog ready")\n# compatibility update\n');commit('Retain compatibility work')
+ print('INC-CI · Release gate blocked after two merges. Preserve the compatibility update. Recover by adding commits without rewriting shared history. Only a dummy token is used.')
+elif cmd=='verify':
+ if 'compatibility update' not in (d/'app.py').read_text():sys.exit('Missing compatibility change')
+ sys.exit(0 if policy() else 1)
+elif cmd in ['cleanup','reset']:
+ shutil.rmtree(d)
+ if cmd=='reset':os.execv(__file__,[__file__,'start'])
+else:sys.exit('Unknown action')

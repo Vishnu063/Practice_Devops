@@ -1,0 +1,1 @@
+Check stateless response rules.

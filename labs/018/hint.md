@@ -1,0 +1,1 @@
+Inspect gateway endpoint associations.

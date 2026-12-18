@@ -1,0 +1,1 @@
+Inspect statistics freshness.

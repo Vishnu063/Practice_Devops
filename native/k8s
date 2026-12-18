@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Disposable kind cluster. Never reads or writes the operator's kubeconfig."""
+from pathlib import Path
+import os,json,secrets,sys,subprocess,shutil,time,re
+root=Path(__file__).resolve().parents[1]
+d=root/'.kind-lab'
+def obj(kind,name,spec,api='v1'):
+ return dict(apiVersion=api,kind=kind,metadata=dict(name=name),spec=spec)
+def manifest(n,bad):
+ app=dict(app='catalog')
+ env=[dict(name='MODE',value='production')]
+ c=dict(name='web',image='busybox:1.36.1',command=['sh','-c'],args=['''set -e
+test "$MODE" = production || { echo "configuration rejected: $MODE"; exit 78; }
+mkdir -p /site
+echo catalog > /site/index.html
+echo ready > /site/ready
+exec httpd -f -p 8080 -h /site'''],env=env,resources={'requests':{'cpu':'10m','memory':'8Mi'},'limits':{'memory':'128Mi'}},readinessProbe={'httpGet':{'path':'/ready','port':8080},'periodSeconds':3})
+ pod=dict(containers=[c])
+ dep=obj('Deployment','catalog',dict(replicas=1,selector=dict(matchLabels=app),template=dict(metadata=dict(labels=app),spec=pod)),'apps/v1')
+ svc=obj('Service','catalog',dict(selector=app,ports=[dict(port=80,targetPort=8080)]))
+ extra=[]
+ if n==45 and bad:env[0]['value']='prodution'
+ if n==46:
+    c['args'][0]="dd if=/dev/zero of=/dev/shm/load bs=1M count=35; "+c['args'][0]
+    if bad:c['resources']['limits']['memory']='16Mi'
+ if n==47:pod['nodeSelector']={'kubernetes.io/os':'windows' if bad else 'linux'}
+ if n==48 and bad:c['image']='busybox:absent-lab-32'
+ if n==49:
+    dep['spec']['replicas']=3
+    if bad:svc['spec']['selector']={'app':'catlog'}
+ if n==50:
+    extra.append(obj('Ingress','shop',{'rules':[{'host':'shop.test','http':{'paths':[{'path':'/','pathType':'Prefix','backend':{'service':{'name':'old' if bad else 'catalog','port':{'number':80}}}}]}}]},'networking.k8s.io/v1'))
+ if n==51 and bad:c['readinessProbe']['httpGet']['path']='/missing'
+ if n==52:
+    dep['spec']['replicas']=3
+    dep['spec']['strategy']={'rollingUpdate':{'maxSurge':1,'maxUnavailable':0 if bad else 1}}
+    dep['spec']['template']['metadata']['annotations']={'revision':'2' if bad else '1'}
+    extra.append(obj('ResourceQuota','room',{'hard':{'pods':'3'}}))
+ if n==53:
+    if bad:del c['resources']['requests']['cpu']
+    extra.append(obj('HorizontalPodAutoscaler','scale',dict(scaleTargetRef=dict(apiVersion='apps/v1',kind='Deployment',name='catalog'),minReplicas=1,maxReplicas=3,targetCPUUtilizationPercentage=70),'autoscaling/v1'))
+ if n==55:
+    extra.append(obj('PersistentVolumeClaim','data',dict(accessModes=['ReadWriteOnce'],resources=dict(requests=dict(storage='1Gi')),storageClassName='fast' if bad else 'standard')))
+    pod['volumes']=[dict(name='data',persistentVolumeClaim=dict(claimName='data'))]
+    c['volumeMounts']=[dict(name='data',mountPath='/data')]
+ if n==56 and bad:pod.update(dnsPolicy='None',dnsConfig={'nameservers':['127.0.0.1']})
+ if n==57:
+    extra.append(dict(apiVersion='v1',kind='ConfigMap',metadata=dict(name='runtime'),data=dict(REV='8')))
+    env.append(dict(name='REV',valueFrom=dict(configMapKeyRef=dict(name='runtime',key='REV'))))
+ if n==58 and bad:
+    extra.append(dict(apiVersion='v1',kind='ConfigMap',metadata=dict(name='retired',finalizers=['training.invalid/detach']),data={'disk':'detached'}))
+ if n==59:
+    c['args'][0]='sleep 15; '+c['args'][0]
+    c['livenessProbe']=dict(httpGet={'path':'/ready','port':8080},initialDelaySeconds=1 if bad else 25,periodSeconds=2,failureThreshold=2)
+ if n==61:
+    extra.append(dict(apiVersion='v1',kind='Secret',metadata=dict(name='runtime'),stringData={'token':'dummy'}))
+    env.append(dict(name='TOKEN',valueFrom=dict(secretKeyRef=dict(name='staging' if bad else 'runtime',key='token'))))
+ if n==62:
+    extra.append(obj('NetworkPolicy','allow-web',{'podSelector':{'matchLabels':app},'policyTypes':['Ingress'],'ingress':[{'from':[{'podSelector':{'matchLabels':{'role':'jobs' if bad else 'web'}}}],'ports':[{'protocol':'TCP','port':8080}]}]},'networking.k8s.io/v1'))
+ if n==64 and bad:dep['apiVersion']='extensions/v1beta1'
+ return dict(apiVersion='v1',kind='List',items=extra+[dep,svc])
+def run(*a,**kw):return subprocess.run(a,check=True,text=True,**kw)
+def k(*a):return run('kubectl','--context','kind-'+name,'-n','drill',*a)
+def get(*a):return json.loads(subprocess.check_output(['kubectl','--context','kind-'+name,'-n','drill','get',*a,'-o','json']))
+def check(ok,what):
+ if not ok:raise SystemExit('FAIL '+what)
+def apply():
+ if n==63:
+    run('helm','upgrade','--install','catalog',str(d/'chart'),'-n','drill','-f',str(d/'values.yaml'))
+ else:k('apply','-f',str(d/'objects.json'))
+def verify():
+ if n==54:
+    check(run('docker','inspect','-f','{{.State.Running}}',name+'-worker',capture_output=True).stdout.strip()=='true','worker')
+    k('wait','--for=condition=Ready','node/'+name+'-worker','--timeout=60s')
+ if n==64:k('apply','--dry-run=server','-f',str(d/'objects.json'))
+ k('rollout','status','deploy/catalog','--timeout=90s')
+ sp=get('deploy','catalog')['spec']['template']['spec']
+ if n==50:check(get('ingress','shop')['spec']['rules'][0]['http']['paths'][0]['backend']['service']['name']=='catalog','route')
+ if n==53:check('cpu' in sp['containers'][0]['resources']['requests'],'requests')
+ if n==57:k('exec','deploy/catalog','--','sh','-c','test "$REV" = 8')
+ if n==58:check(not any(x['metadata']['name']=='retired' for x in get('cm')['items']),'deletion')
+ if n==60:
+    nodes=[x['spec']['nodeName'] for x in get('pods','-l','app=catalog')['items']]
+    check(len(nodes)==6 and len(set(nodes))==3 and max(nodes.count(x) for x in nodes)==2,'spread')
+ if n==62:check(get('networkpolicy','allow-web')['spec']['ingress'][0]['from'][0]['podSelector']['matchLabels']=={'role':'web'},'peer')
+ if n==63:k('exec','deploy/catalog','--','sh','-c','test "$BUILD" = v9')
+ k('exec','deploy/catalog','--','wget','-T','4','-qO-','http://127.0.0.1:8080/ready')
+ if n not in (52,62):
+    k('exec','deploy/catalog','--','wget','-T','4','-qO-','http://catalog/ready')
+ print('PASS')
+def render(bad):
+ data=manifest(n,bad)
+ if n in [54,60]:
+    dep=data['items'][-2]['spec'];dep['replicas']=6 if n==60 else 2
+    spec=dep['template']['spec']
+    if n==54:spec['nodeSelector']={'kubernetes.io/hostname':name+'-worker2'}
+    elif bad:spec['nodeSelector']={'kubernetes.io/hostname':name+'-worker'}
+    else:spec['topologySpreadConstraints']=[dict(maxSkew=1,topologyKey='kubernetes.io/hostname',whenUnsatisfiable='DoNotSchedule',labelSelector={'matchLabels':{'app':'catalog'}})]
+ if n==63:
+    t=d/'chart'/'templates';t.mkdir(parents=True,exist_ok=True)
+    (t.parent/'Chart.yaml').write_text('apiVersion: v2\nname: catalog\nversion: 0.1.0\n')
+    data['items'][-2]['spec']['template']['spec']['containers'][0]['env'].append(dict(name='BUILD',value='{{ .Values.build }}'))
+    (t/'app.yaml').write_text(json.dumps(data))
+    (d/'values.yaml').write_text('build: '+('v8' if bad else 'v9')+'\n')
+ else:(d/'objects.json').write_text(json.dumps(data,indent=2)+'\n')
+def main():
+ global n,name
+ cmd=sys.argv[1]
+ check(not d.is_symlink(),'workspace')
+ os.environ['KUBECONFIG']=str(d/'config')
+ if cmd in ['start','setup']:
+    n=int(sys.argv[2]);check(45<=n<=64,'range')
+    for x in ['docker','kind','kubectl']+(['helm'] if n==63 else []):check(shutil.which(x),x)
+    d.mkdir(mode=0o700);name='practice-'+secrets.token_hex(6)
+    (d/'id').write_text(f'{name} {n}')
+    count={54:2,60:3}.get(n,0)
+    (d/'kind.yaml').write_text('kind: Cluster\napiVersion: kind.x-k8s.io/v1alpha4\nnodes:\n- role: control-plane\n'+'- role: worker\n'*count)
+    run('kind','create','cluster','--name',name,'--kubeconfig',str(d/'config'),'--config',str(d/'kind.yaml'),'--wait','120s')
+    k('create','namespace','drill')
+    render(False);apply();verify()
+    if cmd=='setup':return
+    cmd='inject'
+ else:
+    name,num=(d/'id').read_text().split();n=int(num);check(re.fullmatch(r'practice-[0-9a-f]{12}',name),'cluster')
+ if cmd=='inject':
+    render(True)
+    if n==54:run('docker','stop',name+'-worker')
+    elif n==55:
+        k('delete','deployment','catalog','--wait=true');k('delete','pvc','data','--timeout=90s');apply()
+    elif n==57:
+        k('patch','cm','runtime','--type=merge','-p','{"data":{"REV":"7"}}')
+        k('rollout','restart','deployment/catalog');k('rollout','status','deployment/catalog','--timeout=90s')
+        apply()
+    elif n==64:
+        try:apply()
+        except subprocess.CalledProcessError:print('API rejected release')
+    else:
+        apply()
+        if n==58:k('delete','cm','retired','--wait=false')
+        if n in [45,46,47,48,51,56,59,61]:k('delete','pod','-l','app=catalog','--wait=false')
+    print((root/'labs'/('%03d'%n)/'ticket.md').read_text())
+ elif cmd=='apply':apply()
+ elif cmd=='verify':verify()
+ elif cmd=='kubectl':k(*sys.argv[2:])
+ elif cmd in ['reset','cleanup']:
+    if n==54:subprocess.run(['docker','start',name+'-worker'])
+    run('kind','delete','cluster','--name',name,'--kubeconfig',str(d/'config'))
+    shutil.rmtree(d)
+    if cmd=='reset':os.execv(__file__,[__file__,'start',str(n)])
+ else:raise SystemExit('Unknown action')
+if __name__=='__main__':main()

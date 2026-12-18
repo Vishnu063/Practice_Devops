@@ -1,0 +1,1 @@
+Compute aggregate pool capacity.

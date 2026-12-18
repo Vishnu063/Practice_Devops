@@ -1,0 +1,30 @@
+name: Incident regression
+"on":
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      drill:
+        description: "Enter 101 through 130 to reproduce one failure or all for regression"
+        type: string
+        default: all
+        required: true
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exercise incident runner
+        env:
+          DRILL: ${{ inputs.drill || 'all' }}
+        run: |
+          if [ "$DRILL" = all ]; then
+            bash tools/ci.sh
+          else
+            python3 tools/reproduce.py "$DRILL"
+          fi

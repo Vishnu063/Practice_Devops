@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Deterministic SRE event replay with incident evidence."""
+from pathlib import Path
+import os,sys,json,shutil,runpy,collections
+root=Path(__file__).resolve().parents[1];d=root/'.replay'
+ids=[75,78,79,80,81,82,89,*range(91,101)]
+def write(f,x): (d/f).write_text(json.dumps(x,indent=2)+'\n')
+def emit(f,**x):
+ with (d/f).open('a') as out:out.write(json.dumps(x)+'\n')
+def configure(bad):
+ params=dict(s['healthy'])
+ if bad:params.update(s['failure'])
+ write('runbook.json',params)
+ if n==79:
+    (d/'api.log').write_text('order 42 dispatched\n');(d/'old.log').write_text('rotation complete\n')
+ if n==98:
+    (d/'primary.log').write_text(''.join(f'{i},sale-{i}\n' for i in range(1,61)))
+ if n==99:(d/'stream').write_text('a\nb\na\nc\n')
+ if n in [91,100]:
+    (d/'report.md').write_text('Impact\n\nEvidence\n\nMitigation\n\nFollow-up\n\n' if bad else 'Impact: checkout failed. Evidence: 500 at release 42. Mitigation: restore 41. Follow-up: platform team adds a tested automated rollback in seven days.')
+def replay():
+ c=json.loads((d/'runbook.json').read_text())
+ if set(c)!=set(s['healthy']):sys.exit('Resource schema mismatch')
+ for k,v in c.items():
+    if type(v)!=type(s['healthy'][k]) or isinstance(v,(int,float)) and not 0<=v<=1000000:sys.exit('Invalid '+k)
+ label,value,ok=s['probe'](**c)
+ for f in ['trace.jsonl','pager.jsonl','results.jsonl']:(d/f).write_text('')
+ def trace(**kw):emit('trace.jsonl',**kw)
+ def page(**kw):emit('pager.jsonl',**kw)
+ if n==75:
+    for route in ['home','checkout']:
+        trace(route=route,status=c[route],observed=c['probe']==route)
+        if c['probe']==route and c[route]>=500:page(route=route)
+    trace(fault_replay='checkout',would_page=c['probe']=='checkout')
+ elif n==78:
+    for minute,state in enumerate(['OK','ALARM','ALARM','OK']):
+        trace(minute=minute,state=state)
+        if minute==1 and c['subscribed']=='confirmed' and c['actions']=='enabled':page(topic=c['topic'],minute=minute)
+    ok=ok and len((d/'pager.jsonl').read_text().splitlines())==1
+ elif n==79:
+    src={'/var/log/api.log':'api.log','/var/log/old.log':'old.log'}.get(c['tail'])
+    text=(d/src).read_text() if src and c['permission']=='read' else ''
+    (d/'index').write_text(text);trace(bytes_indexed=len(text))
+    ok=ok and 'order 42' in text
+ elif n==80:
+    streak=0;pages=[]
+    for minute,v in enumerate([95,95,50]+[99]*10,1):
+        streak=streak+1 if v>c['threshold'] else 0
+        trace(minute=minute,cpu=v,streak=streak)
+        if streak==max(1,c['hold']):page(minute=minute);pages.append(minute)
+    ok=ok and len(pages)==1 and 6<=pages[0]<=8
+ elif n==81:
+    start=0
+    for key in ['dns','pool_wait','query','render']:
+        trace(span=key,start=start,end=start+c[key]);start+=c[key]
+    ok=ok and start<400
+ elif n==82:
+    for service in ['catalog','price','inventory']:
+        for i in range(min(10,c['attempts'])):
+            trace(parent='checkout',service=service,attempt=i+1,status=c[service])
+            if c[service]==200:break
+ elif n==89:
+    calls=0
+    for i in range(1000):
+        if i>=c['local_hits']:calls+=c['attempts']
+        if i%100==99:trace(request=i+1,db_calls=calls)
+    ok=ok and calls<=200
+ elif n==91:
+    for minute in range(16):
+        trace(at='02:%02d'%minute,version=42 if minute<c['minute'] else c['release'],lead=c['lead'])
+    page(severity='P1',start='02:00')
+ elif n==92:
+    for incident in [10,15,15]:
+        emit('results.jsonl',outage_minutes=incident)
+    trace(proposed_minutes=5,available=c['remaining'],gate=c['risky'])
+ elif n==93:
+    errors=0
+    for i in range(100):
+        errors+=100 if i<c['weight'] else 1
+        trace(bucket=i,requests=1000,errors=100 if i<c['weight'] else 1)
+    ok=ok and errors<200
+ elif n==94:
+    for minute in range(1440):
+        jobs=[j for j in ['backup','report'] if c[j]<=minute<c[j]+c['duration']]
+        if jobs:trace(minute=minute,jobs=jobs,peak=540<=minute<600)
+ elif n==95:
+    q=0
+    for t in range(30):
+        q=max(0,q+c['admitted']-c['workers']*c['per_worker']);trace(second=t,queued=q,rejected=1000-c['admitted'])
+    ok=ok and q==0
+ elif n==96:
+    keys=set()
+    for i in range(min(20,c['attempts'])):
+        key='txn42' if c['key']=='on' else 'attempt'+str(i)
+        keys.add(key);trace(payment_key=key,elapsed=(i+1)*c['timeout_ms'],upstream='unknown')
+    ok=ok and len(keys)==1
+ elif n==97:
+    for lost in 'abc':
+        remaining=sum(c[x] for x in 'abc' if x!=lost);trace(failed_zone=lost,remaining=remaining)
+        ok=ok and remaining>=8
+ elif n==98:
+    rows=(d/'primary.log').read_text().splitlines()
+    snapshot=rows[:max(0,60-c['lag'])]
+    (d/'standby.log').write_text('\n'.join(snapshot)+'\n')
+    shutil.copy(d/'standby.log',d/'restored.log')
+    trace(last_restored=snapshot[-1] if snapshot else None,recovery_minutes=sum(c[x] for x in ['detect','restore','dns']))
+    ok=ok and len(snapshot)>=55
+ elif n==99:
+    seen=set();writes=[]
+    for item in (d/'stream').read_text().splitlines()*2:
+        if item in seen and c['dedup']=='on':continue
+        writes.append(item);seen.add(item)
+        if c['audit']=='on':trace(event=item,action='upsert')
+    write('ledger.json',writes);ok=ok and writes==['a','b','c']
+ elif n==100:
+    for health in [200,500]:
+        trace(status=health,decision='rollback' if health>399 and c['gate']=='on' else 'promote')
+ if n in [91,100]:
+    report=(d/'report.md').read_text().lower()
+    ok=ok and len(report)>100 and all(k in report for k in ['impact','evidence','mitigation','follow-up'])
+    trace(report_characters=len(report))
+ emit('results.jsonl',metric=label,value=value,pass_check=ok)
+ print('Replay', 'PASS' if ok else 'FAIL','· inspect .replay/')
+ return ok
+def main():
+ global n,s
+ cmd=sys.argv[1]
+ if d.is_symlink():sys.exit('Unsafe workspace')
+ n=int(sys.argv[2]) if cmd in ['start','setup'] else int((d/'id').read_text())
+ if n not in ids:sys.exit(str(ids))
+ p=root/'labs'/('%03d'%n);s=runpy.run_path(str(p/'scenario.py'))
+ if cmd in ['start','setup']:
+    d.mkdir(mode=0o700);write('id',n);configure(False)
+    if not replay():sys.exit('Baseline failed')
+    if cmd=='setup':return
+    cmd='inject'
+ if cmd=='inject':
+    configure(True)
+    if replay():sys.exit('Fault not detected')
+    print((p/'ticket.md').read_text())
+ elif cmd=='verify':sys.exit(0 if replay() else 1)
+ elif cmd in ['cleanup','reset']:
+    shutil.rmtree(d)
+    if cmd=='reset':os.execv(__file__,[__file__,'start',str(n)])
+ else:sys.exit('Unknown action')
+if __name__=='__main__':main()

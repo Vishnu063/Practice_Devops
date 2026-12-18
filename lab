@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Local incident console. No cloud credentials or network required."""
+import sys, json, os, runpy, shutil, subprocess, time, fcntl
+from pathlib import Path
+os.chdir(Path(__file__).resolve().parent)
+os.umask(0o077)
+root=Path('.practice')
+def fail(msg):
+    raise SystemExit(msg)
+def write(path,data):
+    temp=path.with_suffix('.tmp')
+    temp.write_text(data)
+    temp.replace(path)
+def git(*args):
+    return subprocess.check_output(['git',*args],cwd=root,text=True,env=dict(PATH=os.environ['PATH'],HOME=str(root.resolve()),GIT_CONFIG_NOSYSTEM='1',GIT_CONFIG_GLOBAL='/dev/null')).strip()
+def save(d):
+    write(file,json.dumps(d,indent=2)+'\n')
+def read():
+    d=json.loads(file.read_text())
+    if not isinstance(d,dict) or set(d)!=set(base): fail('Invalid resource fields')
+    for k,v in d.items():
+        if type(v)!=type(base[k]) or (isinstance(v,(int,float)) and not 0<=v<=10**10) or v in ('','*'):
+            fail('Invalid type or range for '+k)
+    return d
+def record(msg):
+    with (root/'events.log').open('a') as f:
+        print(time.strftime('%FT%TZ',time.gmtime()),msg,file=f)
+def probe(d):
+    label,value,ok=sc['probe'](**d)
+    result=f"{label} = {value} | {'PASS' if ok else 'FAIL'}"
+    record(result)
+    print(result)
+    return ok
+def commit(msg):
+    git('add','--',file.name)
+    git('-c','user.name=Lab CI','-c','user.email=ci@example.invalid','commit','-qm',msg)
+def main(cmd,args):
+    global sc,file,base
+    if cmd=='list':return print(Path('CATALOG.md').read_text())
+    if cmd=='help':return print('start N | setup N | inject | ticket | inspect | set k=v ... | verify | history | reset | cleanup | list')
+    if root.is_symlink():fail('Unsafe workspace')
+    marker=root/'INC'
+    current=marker.read_text().strip() if marker.exists() else ''
+    n=str(int(args[0])).zfill(3) if args and cmd!='set' else current
+    if not n.isdigit() or not 1<=int(n)<=130:fail('Choose an incident with ./lab start 1')
+    if current and current!=n:fail('Another incident is active. Use ./lab cleanup first.')
+    p=Path('labs')/n
+    if cmd=='ticket':return print((p/'ticket.md').read_text())
+    if cmd=='cleanup':
+        if current:shutil.rmtree(root)
+        return
+    if cmd=='reset':
+        if not current:fail('No active incident')
+        shutil.rmtree(root)
+        cmd='start'
+    if int(n)>=101:
+        return runpy.run_path('tools/pipeline.py')['main'](cmd,n)
+    sc=runpy.run_path(str(p/'scenario.py'))
+    base=sc['healthy']
+    file=root/(sc['resource']+'.json')
+    if cmd in ['setup','start']:
+        if root.exists():fail('Workspace exists. Use ./lab reset or ./lab cleanup.')
+        root.mkdir()
+        write(marker,n)
+        git('init','-q')
+        save(base)
+        commit('Provision test environment')
+        record('Baseline smoke test passed' if sc['probe'](**read())[2] else fail('Bad baseline'))
+        if cmd=='setup':return
+        cmd='inject'
+    if not current and cmd!='inject':fail('Use ./lab start N')
+    if cmd=='inject':
+        if not marker.exists():fail('Run setup first')
+        if git('status','--porcelain','--',file.name):fail('Uncommitted changes. Use reset to discard.')
+        save(dict(base,**sc['failure']))
+        commit('Apply scheduled change')
+        print((p/'ticket.md').read_text())
+        if probe(read()):fail('Fault did not reproduce')
+        print('Investigate with ./lab inspect')
+    elif cmd=='inspect':
+        print(file, file.read_text())
+        probe(read())
+    elif cmd=='set':
+        d=read()
+        for pair in args:
+            k,v=pair.split('=',1)
+            if k not in d:fail('Unknown property '+k)
+            d[k]=type(base[k])(v)
+        save(d)
+    elif cmd=='history':print((root/'events.log').read_text())
+    elif cmd=='verify':
+        if not probe(read()):sys.exit(1)
+        print('INC-'+n+' restored. Submit your incident report before cleanup.')
+    else:fail('Unknown action. Use ./lab help')
+if __name__=='__main__':
+    try:
+        with open('.console.lock','a') as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX)
+            main(sys.argv[1] if len(sys.argv)>1 else 'help',sys.argv[2:])
+    except (ValueError,ArithmeticError,OSError,subprocess.CalledProcessError) as exc:fail(str(exc))

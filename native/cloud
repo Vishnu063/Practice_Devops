@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Local AWS-shaped request replay. No SDK, credentials, or outbound calls."""
+import json,os,sys,time,shutil,runpy,threading,http.client
+from http.server import BaseHTTPRequestHandler,HTTPServer
+from pathlib import Path
+root=Path(__file__).resolve().parents[1];d=root/'.cloud-lab'
+def read(name):return json.loads((d/name).read_text())
+def put(name,x):(d/name).write_text(json.dumps(x,indent=2)+'\n')
+def log(name,**k):
+ with (d/(name+'.jsonl')).open('a') as f:f.write(json.dumps(dict(ts=time.time(),**k))+'\n')
+def setup(n,bad):
+ # The network, fleet, and identity fixtures are independent of the compact console.
+ files={
+ 11:('routes',{'PublicSubnet':{'0.0.0.0/0':'igw-1'},'PublicIp':True,'AllowSshFrom':'ops'},{'PublicSubnet':{'0.0.0.0/0':'nat-1'}}),
+ 12:('routes',{'PrivateSubnet':{'0.0.0.0/0':'nat-1'},'PublicSubnet':{'0.0.0.0/0':'igw-1'},'NatState':'available'},{'PrivateSubnet':{'0.0.0.0/0':'igw-1'}}),
+ 13:('network-acl',{'Ingress':[8443,8443],'Egress':[1024,65535]},{'Egress':[1024,2000]}),
+ 14:('instance',{'SystemStatus':'ok','DHCP':True,'Root':'attached'},{'DHCP':False}),
+ 15:('mounts',{'root':['attached','defaults'],'reports':['missing','nofail']},{'reports':['missing','defaults']}),
+ 16:('peering',{'A':{'10.2.0.0/16':'pcx-7'},'B':{'10.1.0.0/16':'pcx-7'},'Status':'active'},{'B':{}}),
+ 17:('zone',{'Associations':['vpc-app'],'Records':{'api.internal':'10.4.0.12'}},{'Associations':['vpc-dev']}),
+ 18:('gateway-endpoint',{'Service':'s3','Tables':['rt-private'],'Internet':False},{'Tables':['rt-public']}),
+ 19:('transit',{'Attachments':list(range(1,21)),'OfficeRoutes':list(range(1,21)),'AllowMesh':False},{'OfficeRoutes':list(range(1,20))}),
+ 20:('billing',{'Routes':{'s3':'vpce','other':'nat'}},{'Routes':{'s3':'nat','other':'nat'}}),
+ 21:('targets',{'HealthCheckPath':'/ready','HealthCheckPort':8080},{'HealthCheckPath':'/health'}),
+ 22:('listener',{'A':'HTTP','B':'HTTP','C':'HTTP'},{'B':'HTTPS'}),
+ 23:('pool',{'Concurrency':25,'IdleTimeout':6},{'Concurrency':10}),
+ 24:('autoscaling',{'HealthCheckGracePeriod':180,'HealthCheckType':'ELB'},{'HealthCheckGracePeriod':30}),
+ 25:('autoscaling',{'MinSize':2,'MaxSize':5,'AlarmActions':True},{'MaxSize':2}),
+ 26:('launch-template',{'Version':7,'Images':{'6':'base','7':'web'}},{'Version':6}),
+ 27:('dns',{'Authoritative':'new','Live':['old','new']},{'Live':['new']}),
+ 28:('failover',{'PrimaryProbe':'/checkout','Secondary':'ready'},{'PrimaryProbe':'/static'}),
+ 29:('role',{'Allow':['s3:PutObject','kms:GenerateDataKey'],'Resource':'finance','SSE':'aws:kms'},{'Allow':['s3:PutObject']}),
+ 30:('role',{'Allow':['s3:PutObject','s3:GetObject'],'Resource':'invoices'},{'Allow':['s3:PutObject']}),
+ 31:('client',{'Version':9,'Revoked':[8]},{'Version':8}),
+ 32:('bucket',{'Versions':[41,42],'DeleteMarkers':[]},{'DeleteMarkers':[43]}),
+ 33:('replication',{'Source':'Enabled','Destination':'Enabled','ReplicateObject':True},{'Destination':'Suspended'}),
+ 34:('security-group',{'DatabaseIngress':{'5432':['sg-lambda']}},{'DatabaseIngress':{'5432':['sg-web']}}),
+ 35:('policy',{'Identity':['stage','prod'],'Boundary':['stage'],'OrgDeny':['prod']},{'Boundary':['dev']}),
+ 36:('security-group',{'Source':'sg-app','IncidentActor':'deploy-bot'},{'Source':'0.0.0.0/0','IncidentActor':''}),
+ 83:('security-group',{'DatabaseIngress':{'5432':['sg-web2']},'Public':False},{'DatabaseIngress':{'5432':['sg-web1']}}),
+ 88:('resolver',{'Endpoint':'writer','Ttl':30,'Retry':True},{'Endpoint':'node1','Ttl':3600})}
+ key,base,patch=files[n]
+ put('service',key+'.json');put(key+'.json',dict(base,**patch) if bad else base)
+ if n==36 and bad:log('cloudtrail',eventName='AuthorizeSecurityGroupIngress',userIdentity='deploy-bot',cidr='0.0.0.0/0')
+ if n==32 and not bad:
+    for rev in [41,42]:put(str(rev)+'.object',{'export':rev})
+ if n in [29,30,33] and bad:(d/'uploaded.object').unlink(missing_ok=True)
+def route(c,i):
+ def event(tag,value,ok):
+    log('trace',request=i,component=tag,observation=value,result='ok' if ok else 'failed')
+    return ok
+ if n==11:return event('bastion',c['PublicSubnet'],c['PublicIp'] and c['AllowSshFrom']=='ops' and c['PublicSubnet'].get('0.0.0.0/0')=='igw-1')
+ if n==12:return all([event(key,c[key],c[key].get('0.0.0.0/0')==target) for key,target in [('PrivateSubnet','nat-1'),('PublicSubnet','igw-1')]]) and c['NatState']=='available'
+ if n==13:
+    for key,port in [('Ingress',8443),('Egress',[32768,48010,60999][i])]:
+        lo,hi=c[key]
+        if not event(key,port,lo<=port<=hi):return False
+    return True
+ if n==14:return event('guest',c['SystemStatus'],c['SystemStatus']=='ok' and c['DHCP'] and c['Root']=='attached')
+ if n==15:return all(event(k,s,s=='attached' or (k!='root' and 'nofail' in opt)) for k,(s,opt) in c.items()) and 'root' in c and 'reports' in c
+ if n==16:return all(event(k,c[k],c[k].get(net)=='pcx-7') for k,net in [('A','10.2.0.0/16'),('B','10.1.0.0/16')]) and c['Status']=='active'
+ if n==17:return event('resolver',c['Records'], 'vpc-app' in c['Associations'] and c['Records'].get('api.internal')=='10.4.0.12')
+ if n==18:return event('private-route','rt-private',not c['Internet'] and c['Service']=='s3' and 'rt-private' in c['Tables'])
+ if n==19:return event('office',i+1,i+1 in c['Attachments'] and i+1 in c['OfficeRoutes'] and not c['AllowMesh'])
+ if n==20:
+    cost=sum(.05*g for k,g in [('s3',900),('other',50)] if c['Routes'][k]=='nat')
+    return event('daily-cost',cost,cost<=5 and c['Routes']['s3']=='vpce' and c['Routes']['other']=='nat')
+ if n==21:return event('GET '+c['HealthCheckPath'],c['HealthCheckPort'],c['HealthCheckPath']=='/ready' and c['HealthCheckPort']==8080)
+ if n==22:return event('target','ABC'[i],c['ABC'[i]]=='HTTP')
+ if n==23:
+    t=100/c['Concurrency'];return event('elapsed_seconds',t,0<t<min(5,c['IdleTimeout']) and c['Concurrency']<=40)
+ if n==24:return event('boot_seconds',120,120<=c['HealthCheckGracePeriod']<=300 and c['HealthCheckType']=='ELB')
+ if n==25:return event('desired',4,c['AlarmActions'] and 4<=c['MaxSize']<=6 and c['MinSize']==2)
+ if n==26:return event('AMI content',c['Images'].get(str(c['Version'])),c['Images'].get(str(c['Version']))=='web' and c['Version']==7)
+ if n==27:
+    host='old' if i==0 else c['Authoritative'];return event('DNS answer',host,host in c['Live'] and c['Authoritative']=='new')
+ if n==28:return event('primary probe',c['PrimaryProbe'],c['PrimaryProbe']=='/checkout' and c['Secondary']=='ready')
+ if n in [29,30]:
+    needed=['s3:PutObject','kms:GenerateDataKey' if n==29 else 's3:GetObject']
+    for action in needed:
+        if not event('IAM',action,action in c['Allow']):return False
+    if sorted(needed)!=sorted(c['Allow']) or c['Resource']!=('finance' if n==29 else 'invoices') or (n==29 and c['SSE']!='aws:kms'):return False
+    put('uploaded.object',i);return read('uploaded.object')==i
+ if n==31:return event('auth version',c['Version'],c['Version']==9 and 8 in c['Revoked'])
+ if n==32:return event('object versions',c['Versions'],not c['DeleteMarkers'] and c['Versions']==[41,42] and read('42.object')['export']==42)
+ if n==33:
+    if not event('destination',c['Destination'],c['Source']==c['Destination']=='Enabled' and c['ReplicateObject']):return False
+    put('uploaded.object',i);shutil.copy(d/'uploaded.object',d/'replica.object');return read('replica.object')==i
+ if n in [34,83]:
+    group='sg-lambda' if n==34 else 'sg-web2'
+    return event('TCP 5432',group,c['DatabaseIngress'].get('5432')==[group] and not c.get('Public',False))
+ if n==35:
+    eff=set(c['Identity'])&set(c['Boundary'])-set(c['OrgDeny'])
+    return event('effective',sorted(eff),eff=={'stage'} and 'prod' in c['OrgDeny'])
+ if n==36:return event('ingress',c['Source'],c['Source']=='sg-app' and c['IncidentActor']=='deploy-bot')
+ if n==88:return event('writer endpoint',c['Endpoint'],c['Endpoint']=='writer' and 0<c['Ttl']<=60 and c['Retry'])
+class Gateway(BaseHTTPRequestHandler):
+ def log_message(self,*a):pass
+ def do_GET(self):
+    i=int(self.path[1:])
+    try:
+        fn=read('service')
+        if Path(fn).name!=fn:raise ValueError('invalid path')
+        code=200 if route(read(fn),i) else {22:502,23:504,29:403,30:403,32:404,35:403}.get(n,503)
+    except Exception as e:
+        log('trace',invalid=str(e));code=500
+    self.send_response(code);self.end_headers()
+def replay():
+ codes=[]
+ with HTTPServer(('127.0.0.1',0),Gateway) as srv:
+    t=threading.Thread(target=lambda:srv.serve_forever(.01),daemon=True);t.start()
+    try:
+        for i in range(20 if n==19 else 3):
+            c=http.client.HTTPConnection(*srv.server_address,timeout=2);c.request('GET','/'+str(i))
+            r=c.getresponse();codes.append(r.status);r.read();c.close()
+    finally:srv.shutdown();t.join()
+ print('Local replay',codes);return all(x==200 for x in codes)
+def main():
+ global n
+ cmd=sys.argv[1]
+ if d.is_symlink():sys.exit('Unsafe workspace')
+ if cmd in ['start','setup']:
+    n=int(sys.argv[2])
+    if n not in [*range(11,37),83,88]:sys.exit('Choose 11–36, 83 or 88')
+    d.mkdir(mode=0o700);put('INC',n);setup(n,False)
+    if not replay():sys.exit('Baseline failed')
+    if cmd=='setup':return
+    cmd='inject'
+ else:n=read('INC')
+ if cmd=='inject':
+    setup(n,True)
+    if replay():sys.exit('Fault did not reproduce')
+    print((root/'labs'/('%03d'%n)/'ticket.md').read_text())
+ elif cmd=='verify':sys.exit(0 if replay() else 1)
+ elif cmd in ['reset','cleanup']:
+    shutil.rmtree(d)
+    if cmd=='reset':os.execv(__file__,[__file__,'start',str(n)])
+ else:sys.exit('Unknown command')
+if __name__=='__main__':main()

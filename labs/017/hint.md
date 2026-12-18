@@ -1,0 +1,1 @@
+Check private zone associations.

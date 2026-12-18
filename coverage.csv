@@ -1,0 +1,131 @@
+Incident,Ticket,Console cycle,Extended driver,Extended status
+001,labs/001/ticket.md,pass,linux,local pass
+002,labs/002/ticket.md,pass,linux,local pass
+003,labs/003/ticket.md,pass,linux,local pass
+004,labs/004/ticket.md,pass,linux,local pass
+005,labs/005/ticket.md,pass,linux,local pass
+006,labs/006/ticket.md,pass,linux,local pass
+007,labs/007/ticket.md,pass,linux,local pass
+008,labs/008/ticket.md,pass,linux,local pass
+009,labs/009/ticket.md,pass,linux,local pass
+010,labs/010/ticket.md,pass,linux,local pass
+011,labs/011/ticket.md,pass,cloud,local pass
+012,labs/012/ticket.md,pass,cloud,local pass
+013,labs/013/ticket.md,pass,cloud,local pass
+014,labs/014/ticket.md,pass,cloud,local pass
+015,labs/015/ticket.md,pass,cloud,local pass
+016,labs/016/ticket.md,pass,cloud,local pass
+017,labs/017/ticket.md,pass,cloud,local pass
+018,labs/018/ticket.md,pass,cloud,local pass
+019,labs/019/ticket.md,pass,cloud,local pass
+020,labs/020/ticket.md,pass,cloud,local pass
+021,labs/021/ticket.md,pass,cloud,local pass
+022,labs/022/ticket.md,pass,cloud,local pass
+023,labs/023/ticket.md,pass,cloud,local pass
+024,labs/024/ticket.md,pass,cloud,local pass
+025,labs/025/ticket.md,pass,cloud,local pass
+026,labs/026/ticket.md,pass,cloud,local pass
+027,labs/027/ticket.md,pass,cloud,local pass
+028,labs/028/ticket.md,pass,cloud,local pass
+029,labs/029/ticket.md,pass,cloud,local pass
+030,labs/030/ticket.md,pass,cloud,local pass
+031,labs/031/ticket.md,pass,cloud,local pass
+032,labs/032/ticket.md,pass,cloud,local pass
+033,labs/033/ticket.md,pass,cloud,local pass
+034,labs/034/ticket.md,pass,cloud,local pass
+035,labs/035/ticket.md,pass,cloud,local pass
+036,labs/036/ticket.md,pass,cloud,local pass
+037,labs/037/ticket.md,pass,compose,render only - runtime untested
+038,labs/038/ticket.md,pass,compose,render only - runtime untested
+039,labs/039/ticket.md,pass,compose,render only - runtime untested
+040,labs/040/ticket.md,pass,compose,render only - runtime untested
+041,labs/041/ticket.md,pass,compose,render only - runtime untested
+042,labs/042/ticket.md,pass,compose,render only - runtime untested
+043,labs/043/ticket.md,pass,compose,render only - runtime untested
+044,labs/044/ticket.md,pass,compose,render only - runtime untested
+045,labs/045/ticket.md,pass,k8s,render only - runtime untested
+046,labs/046/ticket.md,pass,k8s,render only - runtime untested
+047,labs/047/ticket.md,pass,k8s,render only - runtime untested
+048,labs/048/ticket.md,pass,k8s,render only - runtime untested
+049,labs/049/ticket.md,pass,k8s,render only - runtime untested
+050,labs/050/ticket.md,pass,k8s,render only - runtime untested
+051,labs/051/ticket.md,pass,k8s,render only - runtime untested
+052,labs/052/ticket.md,pass,k8s,render only - runtime untested
+053,labs/053/ticket.md,pass,k8s,render only - runtime untested
+054,labs/054/ticket.md,pass,k8s,render only - runtime untested
+055,labs/055/ticket.md,pass,k8s,render only - runtime untested
+056,labs/056/ticket.md,pass,k8s,render only - runtime untested
+057,labs/057/ticket.md,pass,k8s,render only - runtime untested
+058,labs/058/ticket.md,pass,k8s,render only - runtime untested
+059,labs/059/ticket.md,pass,k8s,render only - runtime untested
+060,labs/060/ticket.md,pass,k8s,render only - runtime untested
+061,labs/061/ticket.md,pass,k8s,render only - runtime untested
+062,labs/062/ticket.md,pass,k8s,render only - runtime untested
+063,labs/063/ticket.md,pass,k8s,render only - runtime untested
+064,labs/064/ticket.md,pass,k8s,render only - runtime untested
+065,labs/065/ticket.md,pass,terraform-lab,render only - runtime untested
+066,labs/066/ticket.md,pass,terraform-lab,render only - runtime untested
+067,labs/067/ticket.md,pass,terraform-lab,render only - runtime untested
+068,labs/068/ticket.md,pass,terraform-lab,render only - runtime untested
+069,labs/069/ticket.md,pass,terraform-lab,render only - runtime untested
+070,labs/070/ticket.md,pass,terraform-lab,render only - runtime untested
+071,labs/071/ticket.md,pass,terraform-lab,render only - runtime untested
+072,labs/072/ticket.md,pass,terraform-lab,render only - runtime untested
+073,labs/073/ticket.md,pass,terraform-lab,render only - runtime untested
+074,labs/074/ticket.md,pass,terraform-lab,render only - runtime untested
+075,labs/075/ticket.md,pass,replay,local pass
+076,labs/076/ticket.md,pass,compose,render only - runtime untested
+077,labs/077/ticket.md,pass,compose,render only - runtime untested
+078,labs/078/ticket.md,pass,replay,local pass
+079,labs/079/ticket.md,pass,replay,local pass
+080,labs/080/ticket.md,pass,replay,local pass
+081,labs/081/ticket.md,pass,replay,local pass
+082,labs/082/ticket.md,pass,replay,local pass
+083,labs/083/ticket.md,pass,cloud,local pass
+084,labs/084/ticket.md,pass,sql,local pass
+085,labs/085/ticket.md,pass,sql,local pass
+086,labs/086/ticket.md,pass,sql,local pass
+087,labs/087/ticket.md,pass,sql,local pass
+088,labs/088/ticket.md,pass,cloud,local pass
+089,labs/089/ticket.md,pass,replay,local pass
+090,labs/090/ticket.md,pass,sql,local pass
+091,labs/091/ticket.md,pass,replay,local pass
+092,labs/092/ticket.md,pass,replay,local pass
+093,labs/093/ticket.md,pass,replay,local pass
+094,labs/094/ticket.md,pass,replay,local pass
+095,labs/095/ticket.md,pass,replay,local pass
+096,labs/096/ticket.md,pass,replay,local pass
+097,labs/097/ticket.md,pass,replay,local pass
+098,labs/098/ticket.md,pass,replay,local pass
+099,labs/099/ticket.md,pass,replay,local pass
+100,labs/100/ticket.md,pass,replay,local pass
+101,labs/101/ticket.md,local pass,pipeline,Git and Python unit tests
+102,labs/102/ticket.md,local pass,pipeline,Dependency cache replay with modeled minutes
+103,labs/103/ticket.md,local pass,pipeline,Runner and checkpoint replay
+104,labs/104/ticket.md,local pass,pipeline,Label scheduler model
+105,labs/105/ticket.md,local pass,pipeline,Real local Git clone with a modeled access gate
+106,labs/106/ticket.md,local pass,pipeline,Tar archive and SHA-256 check
+107,labs/107/ticket.md,local pass,pipeline,Real files with a small enforced quota
+108,labs/108/ticket.md,local pass,pipeline,Local ECR action model
+109,labs/109/ticket.md,local pass,pipeline,Loopback HTTP rollback
+110,labs/110/ticket.md,local pass,pipeline,HTTP probes at each modeled rollout step
+111,labs/111/ticket.md,local pass,pipeline,Concurrent workers and Linux file locks
+112,labs/112/ticket.md,local pass,pipeline,Environment inventory comparison
+113,labs/113/ticket.md,local pass,pipeline,HTTP readiness and replica model
+114,labs/114/ticket.md,local pass,pipeline,Local Helm revision replay
+115,labs/115/ticket.md,local pass,pipeline,HTTP rollback gate replay
+116,labs/116/ticket.md,local pass,pipeline,Subset of Actions trigger filters plus Python tests
+117,labs/117/ticket.md,local pass,pipeline,Real Git revert
+118,labs/118/ticket.md,local pass,pipeline,Local Git commit and artifact provenance
+119,labs/119/ticket.md,local pass,pipeline,Real conflicted Git merge
+120,labs/120/ticket.md,local pass,pipeline,Local policy replay
+121,labs/121/ticket.md,local pass,pipeline,Offline synthetic advisory
+122,labs/122/ticket.md,local pass,pipeline,Dummy credentials and response rehearsal
+123,labs/123/ticket.md,local pass,pipeline,Local Python coverage and AST check
+124,labs/124/ticket.md,local pass,pipeline,Local lease replay
+125,labs/125/ticket.md,local pass,pipeline,Local access matrix
+126,labs/126/ticket.md,local pass,pipeline,Loopback HTTP path probes
+127,labs/127/ticket.md,local pass,pipeline,SQLite queries with modeled latency
+128,labs/128/ticket.md,local pass,pipeline,SQLite migration on a trial copy
+129,labs/129/ticket.md,local pass,pipeline,Isolated snapshot and HTTP replay
+130,labs/130/ticket.md,local pass,pipeline,Time series and notification replay

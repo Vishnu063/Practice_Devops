@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Unprivileged Linux fixtures with a five-minute worker lifetime."""
+import os,sys,time,subprocess,resource,signal,shutil,socket,json,stat
+from pathlib import Path
+home=Path(__file__).resolve().parents[1]
+d=home/'.linux'
+script=Path(__file__).resolve()
+def check(condition,msg):
+ if not condition:raise SystemExit(msg)
+def worker(n):
+ os.chdir(d)
+ signal.alarm(300)
+ def msg(s):
+    print(s,flush=True)
+ if n==1:
+    until=time.monotonic()+300
+    while True:
+        delay=float(Path('poll').read_text())
+        if not delay and time.monotonic()<until:
+            end=time.monotonic()+.04
+            while time.monotonic()<end:pass
+        time.sleep(max(.01,delay))
+        Path('heartbeat').touch()
+ elif n==4:
+    with open('service.log','wb') as f:
+        f.write(b'x'*8388608);f.flush()
+        signal.signal(signal.SIGHUP,lambda *_:f.close())
+        Path('ready').touch()
+        while not f.closed:time.sleep(.1)
+    with open('service.log','a') as f:
+        f.write('resumed\n');f.flush()
+        time.sleep(260)
+ elif n==5:
+    with socket.socket() as s:
+        s.bind((Path('bind').read_text().strip(),0))
+        s.listen()
+        Path('port').write_text(str(s.getsockname()[1]))
+        while True:
+            c,_=s.accept()
+            with c:c.sendall(b'OK')
+ elif n==8:
+    while True:
+        time.sleep(float(Path('delay').read_text()))
+        with open('completed','a') as f:f.write('done\n')
+ elif n==2:
+    resource.setrlimit(resource.RLIMIT_AS,(96*1024**2,96*1024**2))
+    arrays=[bytearray(1024**2) for i in range(int(Path('batch').read_text()))]
+    msg('batch complete')
+ elif n==10:
+    resource.setrlimit(resource.RLIMIT_NOFILE,(int(Path('soft').read_text()),512))
+    files=[open('/dev/null') for i in range(232)]
+    msg('clients served')
+def alive():
+ try:
+    pid=int(Path('pid').read_text())
+    return pid if Path('/proc/%d/cmdline'%pid).read_bytes().split(b'\0')[1:4]==[os.fsencode(script),b'_worker',str(n).encode()] else None
+ except (OSError,ValueError):return None
+def stop():
+ pid=alive()
+ if pid:
+    try:os.kill(pid,signal.SIGTERM)
+    except ProcessLookupError:pass
+    time.sleep(.08)
+def launch():
+ stop()
+ if n==5:Path('port').unlink(missing_ok=True)
+ with open('journal','a') as out:
+    p=subprocess.Popen([sys.executable,str(script),'_worker',str(n)],start_new_session=True,stdin=subprocess.DEVNULL,stdout=out,stderr=out)
+ Path('pid').write_text(str(p.pid))
+ for i in range(50):
+    time.sleep(.04)
+    if n==4 and not Path('ready').exists():continue
+    if n==5 and not Path('port').exists():continue
+    break
+def put(k,v):Path(k).write_text(str(v)+'\n')
+def prepare(bad):
+ if n==1:put('poll',0 if bad else .2)
+ if n==2:put('batch',120 if bad else 12)
+ if n==3:
+    Path('audit').write_bytes(b'x'*1048576)
+    Path('.cache').mkdir(exist_ok=True)
+    Path('.cache/objects').write_bytes(b'x'*(8388608 if bad else 1024))
+ if n==4:
+    stop();Path('ready').unlink(missing_ok=True)
+    launch()
+    if bad:Path('service.log').unlink()
+ if n==5:put('bind','127.0.0.1' if bad else '127.0.0.2')
+ if n==6:
+    put('authorized_keys','FAKE-KEY-OPS')
+    Path('authorized_keys').chmod(0o666 if bad else 0o600)
+ if n==7:
+    Path('bill').mkdir(exist_ok=True);put('bill/app.ini','invoice=ready');put('WorkingDirectory','.' if bad else 'bill')
+ if n==8:put('delay',.15 if bad else .01)
+ if n==9:
+    Path('tmp').mkdir(exist_ok=True)
+    for i in range(300 if bad else 10):Path('tmp/%d'%i).touch()
+ if n==10:put('soft',128 if bad else 300)
+ if n in [1,5,8]:launch()
+def verify():
+ if n in [1,4,5,8]:check(alive(),'Worker down. Check journal and restart or reset.')
+ if n==1:
+    def ticks():return sum(map(int,Path('/proc/%d/stat'%alive()).read_text().split()[13:15]))
+    a=ticks();time.sleep(.8);cpu=(ticks()-a)/os.sysconf('SC_CLK_TCK')/.8
+    print('CPU fraction',round(cpu,2))
+    return cpu<.25 and .05<=float(Path('poll').read_text())<=.5 and time.time()-Path('heartbeat').stat().st_mtime<.65
+ if n in [2,10]:
+    with open('journal','a') as f:
+        ok=subprocess.run([sys.executable,str(script),'_worker',str(n)],stdout=f,stderr=f).returncode==0
+    return ok and (n!=2 or int(Path('batch').read_text())>=10)
+ if n==3:return Path('audit').stat().st_size==1048576 and sum(x.stat().st_size for x in Path('.').rglob('*') if x.is_file())<4194304
+ if n==4:
+    files=[os.readlink(x) for x in Path('/proc/%d/fd'%alive()).iterdir()]
+    return not any('(deleted)' in x for x in files) and str(d/'service.log') in files
+ if n==5:
+    try:
+        with socket.create_connection(('127.0.0.2',int(Path('port').read_text())),1) as c:return c.recv(2)==b'OK'
+    except OSError:return False
+ if n==6:
+    f=Path('authorized_keys')
+    return stat.S_IMODE(f.stat().st_mode) in [0o400,0o600] and f.read_text().strip()=='FAKE-KEY-OPS'
+ if n==7:
+    cwd=(d/Path('WorkingDirectory').read_text().strip()).resolve()
+    return cwd==d/'bill' and subprocess.run(['grep','-qx','invoice=ready','app.ini'],cwd=cwd).returncode==0
+ if n==8:
+    time.sleep(.2);a=Path('completed').stat().st_size;time.sleep(1)
+    return Path('completed').stat().st_size-a>=150
+ if n==9:return Path('tmp').is_dir() and len(list(Path('tmp').iterdir()))<250
+cmd=sys.argv[1]
+if cmd=='_worker':worker(int(sys.argv[2]));sys.exit()
+check(not d.is_symlink(),'Unsafe workspace')
+if cmd in ['setup','start']:
+ n=int(sys.argv[2]);check(1<=n<=10,'Choose 1-10')
+ d.mkdir(mode=0o700);os.chdir(d);put('id',n);prepare(False)
+ check(verify(),'Baseline failed')
+ if cmd=='setup':sys.exit()
+ cmd='inject'
+else:
+ os.chdir(d);n=int(Path('id').read_text())
+if cmd in ['cleanup','reset']:
+ stop();shutil.rmtree(d)
+ if cmd=='reset':os.chdir(home);os.execv(str(script),[str(script),'start',str(n)])
+elif cmd=='inject':
+ prepare(True);print((home/'labs'/('%03d'%n)/'ticket.md').read_text())
+ check(not verify(),'Fault did not reproduce')
+elif cmd=='restart':
+ check(n in [1,5,8],'Use reset for other fixtures');launch()
+elif cmd=='verify':
+ check(verify(),'FAIL');print('PASS')
+else:raise SystemExit('Unknown action')
